@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>木地板省料裁切計算機 (v23.3 最終版)</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: #f0f2f5; color: #333; display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; }
+        .container { width: 100%; max-width: 600px; background-color: #fff; padding: 25px 30px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #1a2a4c; margin-bottom: 25px; }
+        .input-group { margin-bottom: 18px; }
+        .input-group label { display: block; margin-bottom: 8px; font-weight: 600; color: #555; }
+        .input-group input[type="number"] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font-size: 16px; }
+        .calc-button { width: 100%; padding: 12px; background-color: #007bff; color: #fff; border: none; border-radius: 4px; font-size: 18px; font-weight: bold; cursor: pointer; transition: background-color: 0.3s; }
+        .calc-button:hover { background-color: #0056b3; }
+        .results { margin-top: 25px; display: none; background-color: #e9f5ff; border: 1px solid #b3d7ff; border-radius: 4px; padding: 20px; }
+        .results h2, .results h3 { margin-top: 0; color: #0056b3; border-bottom: 2px solid #007bff; padding-bottom: 10px; }
+        .results p { line-height: 1.6; margin: 10px 0; }
+        .results strong { color: #d9534f; }
+        .grid-container { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.6); }
+        .modal-content { background-color: #fefefe; width: 100%; height: 100%; padding: 20px; position: relative; box-sizing: border-box; overflow-y: auto; }
+        .close-btn { color: #aaa; position: absolute; top: 15px; right: 35px; font-size: 40px; font-weight: bold; z-index: 1001; }
+        .close-btn:hover, .close-btn:focus { color: black; text-decoration: none; cursor: pointer; }
+        .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+        @media (max-width: 768px) { .modal-grid { grid-template-columns: 1fr; margin-top: 20px;} }
+        canvas { width: 100%; background-color: #fdfdfd; border: 1px solid #ccc; border-radius: 4px; margin-top: 10px; }
+        .cutting-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.9em; }
+        .cutting-table th, .cutting-table td { border: 1px solid #b3d7ff; padding: 8px; text-align: left; vertical-align: top; }
+        .cutting-table th { background-color: #d1e9ff; }
+        .cutting-table td:first-child { text-align: center; }
+        .division-label { display: flex; align-items: center; gap: 8px; font-weight: bold; }
+        .division-label input { width: 18px; height: 18px; }
+        .division-btn { color: #007bff; text-decoration: underline; cursor: pointer; font-size: 1.1em; }
+        .reset-btn { background-color: #6c757d; color:white; padding: 5px 10px; font-size: 12px; border: none; border-radius: 4px; cursor: pointer; margin-top: 10px; }
+        .reset-btn:hover { background-color: #5a6268; }
+        .param-option { margin-bottom: 5px; }
+        .param-option label { font-weight: normal; }
+        .param-option input[type="radio"] { margin-right: 5px; }
+        .param-option .input-wrapper { display: inline-block; }
+        .param-option .input-wrapper input { width: 80px; padding: 5px; font-size: 14px; }
+        .sub-standard-length { color: #bbb; font-style: italic; }
+        .group-label { font-weight: bold; font-size: 0.9em; color: #555; display: block; margin-bottom: 4px;}
+        #sequence-display-container { padding: 8px; background-color: #f0f0f0; border: 1px solid #ddd; border-radius: 4px; margin-top: 10px; font-size: 0.9em; line-height: 1.6; max-height: 100px; overflow-y: auto; }
+        #sequence-display-container span { margin-right: 8px; }
+        .highlight-error-sequence { color: white; background-color: #d9534f; padding: 2px 4px; border-radius: 3px; font-weight: bold; }
+        /* **新增**：材料估算區塊樣式 */
+        .box-summary { background: #e2f0d9; border: 1px solid #b6d7a8; border-radius: 6px; padding: 15px; margin-top: 20px; font-size: 0.9em; }
+        .box-summary h4 { margin-top: 0; margin-bottom: 10px; color: #385723; border-bottom: 1px solid #385723; padding-bottom: 5px;}
+        .box-summary ul { list-style: none; padding: 0; margin: 0; }
+        .box-summary li { display: flex; justify-content: space-between; margin-bottom: 5px; color: #333; }
+        .box-summary li span:last-child { font-weight: bold; color: #385723; font-size: 1.1em;}
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>木地板省料裁切計算機 v23.3</h1>
+        <form id="calculator-form">
+            <div class="input-group">
+                <label for="roomLength">鋪設方向的總長度 (公分)</label>
+                <input type="number" id="roomLength" value="354" required>
+            </div>
+            <div class="input-group">
+                <label for="roomWidth">與鋪設方向垂直的總寬度 (公分)</label>
+                <input type="number" id="roomWidth" value="382" required>
+            </div>
+            <div class="input-group">
+                <label for="floorLength">地板單片長度 (公分)</label>
+                <input type="number" id="floorLength" value="138" required>
+            </div>
+            <div class="input-group">
+                <label for="floorWidth">地板單片寬度 (公分)</label>
+                <input type="number" id="floorWidth" value="19.3" required>
+            </div>
+            <hr>
+            <p style="font-weight:bold; color:#1a2a4c;">獨立伸縮縫設定</p>
+            <div class="grid-container">
+                 <div class="input-group">
+                    <label for="gapWidth1">起鋪牆 (上方) 伸縮縫 (公分)</label>
+                    <input type="number" id="gapWidth1" value="0.8" step="0.1" required>
+                </div>
+                <div class="input-group">
+                    <label for="gapWidth2">收尾牆 (下方) 伸縮縫 (公分)</label>
+                    <input type="number" id="gapWidth2" value="1.2" step="0.1" required>
+                </div>
+                 <div class="input-group">
+                    <label for="gapLengthStart">左側牆伸縮縫 (公分)</label>
+                    <input type="number" id="gapLengthStart" value="0.8" step="0.1" required>
+                </div>
+                <div class="input-group">
+                    <label for="gapLengthEnd">右側牆伸縮縫 (公分)</label>
+                    <input type="number" id="gapLengthEnd" value="0.8" step="0.1" required>
+                </div>
+            </div>
+            <hr>
+            <p style="font-weight:bold; color:#1a2a4c;">施工參數設定</p>
+            <div class="grid-container">
+                <div class="input-group">
+                    <label for="minLength">尾刀可用最小長度 (公分)</label>
+                    <input type="number" id="minLength" value="15" required>
+                </div>
+                <div class="input-group">
+                    <label>頭刀可用最小長度 (間隔限制)</label>
+                    <div class="param-option">
+                        <input type="radio" id="minStartLength_fixed_radio" name="minStartLengthRule" value="fixed">
+                        <label for="minStartLength_fixed_radio">固定值</label>
+                        <span class="input-wrapper" id="minStartLength_fixed_wrapper">
+                            <input type="number" id="minStartLengthValue" value="40"> cm
+                        </span>
+                    </div>
+                    <div class="param-option">
+                        <input type="radio" id="minStartLength_fraction_radio" name="minStartLengthRule" value="fraction" checked>
+                        <label for="minStartLength_fraction_radio">板材長度 /</label>
+                         <span class="input-wrapper" id="minStartLength_fraction_wrapper">
+                            <input type="number" id="minStartLengthDivisor" value="5">
+                        </span>
+                    </div>
+                </div>
+                 <div class="input-group">
+                    <label for="minFinishWidth">最後一排最小寬度 (公分)</label>
+                    <input type="number" id="minFinishWidth" value="5" required>
+                </div>
+                 <div class="input-group">
+                    <label for="piecesPerBox">每箱片數 (片)</label>
+                    <input type="number" id="piecesPerBox" value="8" required>
+                </div>
+                 <div class="input-group">
+                    <label for="wastageFactor">損耗率 (%)</label>
+                    <input type="number" id="wastageFactor" value="8" required>
+                </div>
+            </div>
+            <button type="button" class="calc-button" onclick="calculate()">計算施工建議</button>
+        </form>
+
+        <div id="results" class="results">
+            <div id="text-results"></div>
+            <div id="open-modal-btn-container" style="margin-top: 20px;"></div>
+        </div>
+    </div>
+    
+    <div id="toolsModal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeModal()">&times;</span>
+            <div class="modal-grid">
+                <div id="diagram-container">
+                    <h3 id="diagram-title">鋪設示意圖</h3>
+                    <div id="sequence-display-container"></div>
+                    <canvas id="flooring-diagram"></canvas>
+                    <div id="box-calculator-result-container"></div>
+                    <button class="reset-btn" onclick="openModal()">還原為省料模式</button>
+                </div>
+                <div>
+                    <div id="cutting-list-container"></div>
+                    <div id="division-visualizer-container" style="display:none;">
+                        <h3 id="division-title"></h3>
+                        <canvas id="division-diagram"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let divisionDataStore = {};
+
+        document.addEventListener('DOMContentLoaded', () => {
+            function toggleMinStartLengthInputs() {
+                const fixedWrapper = document.getElementById('minStartLength_fixed_wrapper');
+                const fractionWrapper = document.getElementById('minStartLength_fraction_wrapper');
+                if (document.getElementById('minStartLength_fixed_radio').checked) {
+                    fixedWrapper.style.display = 'inline-block';
+                    fractionWrapper.style.display = 'none';
+                } else {
+                    fixedWrapper.style.display = 'none';
+                    fractionWrapper.style.display = 'inline-block';
+                }
+            }
+            document.querySelectorAll('input[name="minStartLengthRule"]').forEach(radio => {
+                radio.addEventListener('change', toggleMinStartLengthInputs);
+            });
+            toggleMinStartLengthInputs();
+        });
+
+        const modal = document.getElementById('toolsModal');
+        function openModal() {
+            modal.style.display = "block"; document.body.style.overflow = 'hidden';
+            const diagramTitle = document.getElementById('diagram-title');
+            const sequenceContainer = document.getElementById('sequence-display-container');
+            diagramTitle.innerText = '鋪設示意圖 (省料模式)';
+            const inputs = JSON.parse(modal.dataset.inputs);
+            const rowStarts = JSON.parse(modal.dataset.rowStarts);
+            const numCuts = rowStarts.filter(len => Math.abs(len - inputs.floorLength) > 0.01).length;
+            let sequenceHtml = rowStarts.map(len => `<span>${len.toFixed(1)}</span>`).join('');
+            sequenceContainer.innerHTML = `<p style="margin:0;"><strong>鋪設順序:</strong> ${sequenceHtml}</p>`;
+            const effectiveLength = inputs.roomLength - (inputs.gapLengthStart + inputs.gapLengthEnd);
+            const effectiveWidth = inputs.roomWidth - (inputs.gapWidth1 + inputs.gapWidth2);
+            drawDiagram(inputs.roomLength, inputs.roomWidth, effectiveLength, effectiveWidth, inputs.floorLength, inputs.floorWidth, rowStarts, parseFloat(modal.dataset.firstRowW), parseFloat(modal.dataset.lastRowW), inputs.gapLengthStart, inputs.gapLengthEnd, inputs.gapWidth1, inputs.gapWidth2);
+        }
+        function closeModal() { modal.style.display = "none"; document.body.style.overflow = 'auto'; }
+        window.onclick = function(event) { if (event.target == modal) { closeModal(); } }
+
+        function calculate() {
+            const floorLength = parseFloat(document.getElementById('floorLength').value);
+            let minStartLength;
+            const minStartLengthRule = document.querySelector('input[name="minStartLengthRule"]:checked').value;
+            if (minStartLengthRule === 'fixed') { minStartLength = parseFloat(document.getElementById('minStartLengthValue').value); } 
+            else { const divisor = parseFloat(document.getElementById('minStartLengthDivisor').value); minStartLength = (divisor > 0) ? (floorLength / divisor) : 0; }
+            const inputs = { roomLength: parseFloat(document.getElementById('roomLength').value), roomWidth: parseFloat(document.getElementById('roomWidth').value), floorLength: floorLength, floorWidth: parseFloat(document.getElementById('floorWidth').value), gapLengthStart: parseFloat(document.getElementById('gapLengthStart').value), gapLengthEnd: parseFloat(document.getElementById('gapLengthEnd').value), gapWidth1: parseFloat(document.getElementById('gapWidth1').value), gapWidth2: parseFloat(document.getElementById('gapWidth2').value), minLength: parseFloat(document.getElementById('minLength').value), minStartLength: minStartLength, minFinishWidth: parseFloat(document.getElementById('minFinishWidth').value), piecesPerBox: parseFloat(document.getElementById('piecesPerBox').value), wastageFactor: parseFloat(document.getElementById('wastageFactor').value) };
+            for (let key in inputs) { if (isNaN(inputs[key])) { alert(`請填寫所有欄位！欄位 [${key}] 出錯。`); return; } }
+            
+            const effectiveLength = inputs.roomLength - (inputs.gapLengthStart + inputs.gapLengthEnd);
+            const effectiveWidth = inputs.roomWidth - (inputs.gapWidth1 + inputs.gapWidth2);
+            let widthInstruction = '', lengthInstruction = '', strategy = '', firstRowWidthCm = inputs.floorWidth, lastRowWidthCm = effectiveWidth % inputs.floorWidth;
+            if (lastRowWidthCm === 0) lastRowWidthCm = inputs.floorWidth;
+            const lastRowWidth = effectiveWidth % inputs.floorWidth;
+            if (lastRowWidth < inputs.minFinishWidth && lastRowWidth > 0) { const balancedWidth = ((inputs.floorWidth + lastRowWidth) / 2); widthInstruction = `為求美觀，建議將第一排的地板沿長邊方向裁切至 <strong>${balancedWidth.toFixed(2)} 公分</strong> 寬。`; firstRowWidthCm = balancedWidth; lastRowWidthCm = balancedWidth; } else { widthInstruction = `第一排不需裁切寬度，請使用地板原始寬度 <strong>(${inputs.floorWidth} 公分)</strong> 鋪設。`; }
+            const endCutLength = effectiveLength % inputs.floorLength;
+            let rowStartLengthsCm = [], currentStartLength = 0;
+            if (endCutLength < inputs.minLength && endCutLength > 0.001) { strategy = "方案三：智慧頭刀法"; const neededLength = inputs.minLength - endCutLength + 1; currentStartLength = inputs.floorLength - neededLength; lengthInstruction = `標準鋪設的尾刀 (${endCutLength.toFixed(2)} cm) 將小於${inputs.minLength}公分無法利用。建議將第一排的第一片裁切成 <strong>${currentStartLength.toFixed(2)} 公分</strong> 長來鋪設。`; } else if (endCutLength >= inputs.minLength && endCutLength < inputs.minStartLength) { strategy = "方案一 (改良版)"; currentStartLength = inputs.floorLength; lengthInstruction = `第一排的第一片請使用 <strong>${inputs.floorLength} 公分</strong> 的完整地板。切下的尾刀長度約 <strong>${endCutLength.toFixed(2)} 公分</strong>，此長度不足以當頭刀 (<${inputs.minStartLength.toFixed(1)}cm)。<br><strong>✅ 施工建議：請將此塊料保留，下一排用新板開始。</strong>`; } else { strategy = "方案一：標準循環法"; currentStartLength = inputs.floorLength; lengthInstruction = `第一排的第一片請使用 <strong>${inputs.floorLength} 公分</strong> 的完整地板。切下的尾刀長度約 <strong>${endCutLength.toFixed(2)} 公分</strong>，可直接當作下一排的頭刀。`; }
+            for (let i = 0; i < 6; i++) { rowStartLengthsCm.push(currentStartLength); let remainingLength = effectiveLength - currentStartLength; let endCut = remainingLength % inputs.floorLength; if (endCut < 0.001 && remainingLength > 0) endCut = inputs.floorLength; if (endCut >= inputs.minStartLength) { currentStartLength = endCut; } else { currentStartLength = inputs.floorLength; } }
+            
+            document.getElementById('text-results').innerHTML = `<h2>施工建議報告</h2><p><strong>建議策略：</strong>${strategy}</p><hr><p><strong>第一排寬度處理：</strong>${widthInstruction}</p><p><strong>第一排長度處理 (第一片)：</strong>${lengthInstruction}</p>`;
+            document.getElementById('open-modal-btn-container').innerHTML = `<button class="calc-button" onclick="openModal()">查看圖表與工具</button>`;
+            document.getElementById('results').style.display = 'block';
+
+            modal.dataset.inputs = JSON.stringify(inputs);
+            modal.dataset.rowStarts = JSON.stringify(rowStartLengthsCm);
+            modal.dataset.firstRowW = firstRowWidthCm;
+            modal.dataset.lastRowW = (lastRowWidth === 0) ? inputs.floorWidth : lastRowWidth;
+            
+            generateCuttingList(inputs.floorLength, inputs.minStartLength, effectiveLength, inputs.minLength);
+            
+            const totalRoomArea = (inputs.roomLength / 100) * (inputs.roomWidth / 100);
+            const totalAreaNeeded = totalRoomArea * (1 + inputs.wastageFactor / 100);
+            const areaPerPiece = (inputs.floorLength / 100) * (inputs.floorWidth / 100);
+            const totalPiecesNeeded = Math.ceil(totalAreaNeeded / areaPerPiece);
+            const totalBoxesNeeded = Math.ceil(totalPiecesNeeded / inputs.piecesPerBox);
+            document.getElementById('box-calculator-result-container').innerHTML = `<div class="box-summary"><h4>材料用量估算</h4><ul><li><span>總需求面積 (含損耗)</span> <span>${totalAreaNeeded.toFixed(2)} m²</span></li><li><span>預計需要總片數</span> <span>${totalPiecesNeeded} 片</span></li><li><span>建議備料箱數</span> <span>${totalBoxesNeeded} 箱</span></li></ul></div>`;
+        }
+        
+        function drawDiagram(totalRoomL, totalRoomW, roomL, roomW, floorL, floorW, startLengths, firstRowW, lastRowW, gLS, gLE, gW1, gW2) { const canvas = document.getElementById('flooring-diagram'); const ctx = canvas.getContext('2d'); const container = document.getElementById('diagram-container'); const canvasMaxWidth = container.clientWidth; if (canvasMaxWidth <= 0) return; const VISUAL_GAP = 45; const drawableWidth = canvasMaxWidth - (2 * VISUAL_GAP); const scale = drawableWidth / roomL; const drawableHeight = roomW * scale; canvas.width = canvasMaxWidth; canvas.height = drawableHeight + (2 * VISUAL_GAP); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.strokeStyle = '#333'; ctx.lineWidth = 1; ctx.strokeRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = '#0056b3'; ctx.font = '14px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(`起鋪牆 (上方): ${gW1} cm`, canvas.width / 2, VISUAL_GAP / 2); ctx.fillText(`收尾牆 (下方): ${gW2} cm`, canvas.width / 2, canvas.height - VISUAL_GAP / 2); ctx.save(); ctx.translate(VISUAL_GAP / 2, canvas.height / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(`左側牆: ${gLS} cm`, 0, 0); ctx.restore(); ctx.save(); ctx.translate(canvas.width - VISUAL_GAP / 2, canvas.height / 2); ctx.rotate(Math.PI / 2); ctx.fillText(`右側牆: ${gLE} cm`, 0, 0); ctx.restore(); let currentY = 0; let rowCount = 0; const colors = ['#e0c4a0', '#d4b890']; let lastRowY, lastRowHeight; while (currentY < drawableHeight && rowCount < 100) { let currentRowW; if (rowCount === 0) { currentRowW = firstRowW; } else if (currentY + (lastRowW * scale) >= drawableHeight - 0.1) { currentRowW = lastRowW; } else { currentRowW = floorW; } const rowPixelHeight = currentRowW * scale; if (currentY + rowPixelHeight > drawableHeight + 0.1) break; if(rowCount === 0) { ctx.fillStyle = '#333'; ctx.font = '12px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText("起鋪排", VISUAL_GAP / 2, VISUAL_GAP + rowPixelHeight / 2); } let currentX = 0; const startL_cm = startLengths[rowCount % startLengths.length]; if (!startL_cm) { break; } const remainingLengthAfterStart = roomL - startL_cm; let endL_cm = remainingLengthAfterStart % floorL; if (endL_cm < 0.01 && remainingLengthAfterStart > 0.01) { endL_cm = floorL; } const firstBoardPixelWidth = startL_cm * scale; ctx.fillStyle = colors[rowCount % 2]; ctx.fillRect(currentX + VISUAL_GAP, currentY + VISUAL_GAP, firstBoardPixelWidth, rowPixelHeight); ctx.strokeStyle = '#333'; ctx.lineWidth = 1; ctx.strokeRect(currentX + VISUAL_GAP, currentY + VISUAL_GAP, firstBoardPixelWidth, rowPixelHeight); if (firstBoardPixelWidth > 35) { ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'; ctx.font = '10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(startL_cm.toFixed(1), currentX + VISUAL_GAP + firstBoardPixelWidth / 2, currentY + VISUAL_GAP + rowPixelHeight / 2); } currentX += firstBoardPixelWidth; while (currentX < drawableWidth - 0.1) { let boardPixelWidth = floorL * scale; let isLastBoard = false; if (currentX + boardPixelWidth > drawableWidth) { boardPixelWidth = drawableWidth - currentX; isLastBoard = true; } ctx.fillStyle = colors[rowCount % 2]; ctx.fillRect(currentX + VISUAL_GAP, currentY + VISUAL_GAP, boardPixelWidth, rowPixelHeight); ctx.strokeRect(currentX + VISUAL_GAP, currentY + VISUAL_GAP, boardPixelWidth, rowPixelHeight); if (isLastBoard && boardPixelWidth > 35) { ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'; ctx.font = '10px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(endL_cm.toFixed(1), currentX + VISUAL_GAP + boardPixelWidth / 2, currentY + VISUAL_GAP + rowPixelHeight / 2); } currentX += boardPixelWidth; } lastRowY = currentY + VISUAL_GAP; lastRowHeight = rowPixelHeight; currentY += rowPixelHeight; rowCount++; } if (lastRowY && rowCount > 1) { ctx.fillStyle = '#333'; ctx.font = '12px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText("收尾排", VISUAL_GAP / 2, lastRowY + lastRowHeight / 2); } }
+        
+        function generateCuttingList(floorLength, minStartLength, effectiveLength, minLength) { const container = document.getElementById('cutting-list-container'); divisionDataStore = {}; let tableHTML = `<h3>常用起始長度參考表</h3><p>勾選 ✓ 可混合模擬鋪法。<i class="sub-standard-length">灰色斜體</i>代表本身長度過短。</p><table class="cutting-table"><tr><th>等份</th><th>起始長度 (公分)</th><th>問題描述</th></tr>`; for (let i = 4; i <= 15; i++) { const unit = floorLength / i; const isGroupQualified = unit >= minStartLength; let problemsHtml = []; let allTheoreticalStarts = []; for (let j = 1; j <= i; j++) { allTheoreticalStarts.push(j === i ? floorLength : unit * j); } divisionDataStore[i] = { allStarts: allTheoreticalStarts, isQualified: isGroupQualified }; let contentHtml; if (isGroupQualified) { let cutsHtml = []; allTheoreticalStarts.forEach(startingLength => { const isSubStandard = startingLength < minStartLength; const endingLength = (effectiveLength - startingLength) % floorLength; const isProblematic = (endingLength > 0.01 && endingLength < minLength); let content = startingLength.toFixed(1); if(isProblematic) { content = `<strong>${content}</strong>`; } if(isSubStandard) { content = `<span class="sub-standard-length">${content}</span>`; } cutsHtml.push(content); if (isProblematic) { problemsHtml.push(`起始長度 <strong>${startingLength.toFixed(1)}</strong> 會產生過短尾刀 (${endingLength.toFixed(1)} cm)`); } }); contentHtml = cutsHtml.join(', '); } else { let group1Html = [], group2Html = []; allTheoreticalStarts.forEach((startingLength, index) => { const isSubStandard = startingLength < minStartLength; const endingLength = (effectiveLength - startingLength) % floorLength; const isProblematic = (endingLength > 0.01 && endingLength < minLength); let content = startingLength.toFixed(1); if(isProblematic) { content = `<strong>${content}</strong>`; } if(isSubStandard) { content = `<span class="sub-standard-length">${content}</span>`; } if ((index + 1) % 2 !== 0) { group1Html.push(content); } else { group2Html.push(content); } if (isProblematic) { problemsHtml.push(`起始長度 <strong>${startingLength.toFixed(1)}</strong> 會產生過短尾刀 (${endingLength.toFixed(1)} cm)`); } }); contentHtml = `<span class="group-label">第一組 (奇):</span> ${group1Html.join(', ')}<br><span class="group-label">第二組 (偶):</span> ${group2Html.join(', ')}`; } tableHTML += `<tr> <td><label class="division-label"><input type="checkbox" value="${i}" onchange="updateDiagrams()"> <span class="division-btn" onclick="visualizeDivision(${i}, ${floorLength})">${i}</span></label></td> <td>${contentHtml}</td> <td style="color: #d9534f;">${problemsHtml.join('<br>')}</td> </tr>`; } tableHTML += '</table>'; container.innerHTML = tableHTML; }
+        function visualizeDivision(divisionNumber, floorLength) { const container = document.getElementById('division-visualizer-container'); container.style.display = 'block'; const title = document.getElementById('division-title'); title.innerText = `${divisionNumber} 等份裁切示意圖`; const canvas = document.getElementById('division-diagram'); const ctx = canvas.getContext('2d'); const canvasWidth = container.clientWidth; if(canvasWidth <= 0) return; const canvasHeight = 100; canvas.width = canvasWidth; canvas.height = canvasHeight; ctx.clearRect(0, 0, canvas.width, canvas.height); const scale = canvasWidth / floorLength; const boardHeight = 50; const yPos = 35; ctx.fillStyle = '#e0c4a0'; ctx.fillRect(0, yPos, canvas.width, boardHeight); ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.strokeRect(0, yPos, canvas.width, boardHeight); ctx.font = '12px Arial'; ctx.fillStyle = '#333'; ctx.textAlign = 'center'; const unitLength = floorLength / divisionNumber; for (let j = 1; j < divisionNumber; j++) { const cutPositionX = unitLength * j * scale; const cutLength = (unitLength * j).toFixed(1); ctx.beginPath(); ctx.setLineDash([5, 3]); ctx.moveTo(cutPositionX, yPos - 10); ctx.lineTo(cutPositionX, yPos + boardHeight + 10); ctx.strokeStyle = '#d9534f'; ctx.lineWidth = 1; ctx.stroke(); ctx.setLineDash([]); ctx.fillText(cutLength, cutPositionX, yPos - 15); } ctx.textAlign = 'right'; ctx.fillText(floorLength.toFixed(1), canvas.width, yPos + boardHeight + 20); }
+        function updateDiagrams() { requestAnimationFrame(() => { const inputs = JSON.parse(modal.dataset.inputs); if (!inputs.floorLength) return; const sequenceContainer = document.getElementById('sequence-display-container'); const selectedCheckboxes = document.querySelectorAll('#cutting-list-container input[type="checkbox"]:checked'); const selectedDivisions = Array.from(selectedCheckboxes).map(cb => parseInt(cb.value)); if (selectedDivisions.length === 0) { openModal(); return; } const effectiveLength = inputs.roomLength - (inputs.gapLengthStart + inputs.gapLengthEnd); const effectiveWidth = inputs.roomWidth - (inputs.gapWidth1 + inputs.gapWidth2); const firstRowW = parseFloat(modal.dataset.firstRowW); const lastRowW = parseFloat(modal.dataset.lastRowW); let plannedStartLengths = []; let title = ''; if (selectedDivisions.length === 1) { const divisionNumber = selectedDivisions[0]; const data = divisionDataStore[divisionNumber]; if (!data) return; const allTheoreticalStarts = data.allStarts; const validStarts = allTheoreticalStarts.filter(startL => { if (startL < inputs.minStartLength) return false; const endL = (effectiveLength - startL) % inputs.floorLength; if (endL > 0.01 && endL < inputs.minLength) return false; return true; }); if (data.isQualified) { title = `鋪設示意圖 (${divisionNumber} 等分 - 標準模式)`; let standardSequence = []; const unit = inputs.floorLength / divisionNumber; for(let i=0; i < divisionNumber; i++) { standardSequence.push((divisionNumber - (i % divisionNumber)) * unit); } plannedStartLengths = standardSequence.filter(startL => validStarts.find(v => Math.abs(v - startL) < 0.01)); } else { title = `鋪設示意圖 (${divisionNumber} 等分 - 結構化模式)`; let group1 = [], group2 = [], priorityGroup, secondaryGroup; allTheoreticalStarts.forEach((startL, index) => { if (validStarts.includes(startL)) { if ((index + 1) % 2 !== 0) { group1.push(startL); } else { group2.push(startL); } } }); let fullBoardInGroup1 = group1.some(len => Math.abs(len - inputs.floorLength) < 0.01); if (fullBoardInGroup1) { priorityGroup = group1; secondaryGroup = group2; } else { priorityGroup = group2; secondaryGroup = group1; } priorityGroup.sort((a, b) => b - a); secondaryGroup.sort((a, b) => b - a); plannedStartLengths = priorityGroup.concat(secondaryGroup); } } else { title = `鋪設示意圖 (${selectedDivisions.join('+')} 組混合模式)`; let finalSequence = []; selectedDivisions.forEach(divNum => { const data = divisionDataStore[divNum]; if (data) { const validStarts = data.allStarts.filter(startL => { if (startL < inputs.minStartLength) return false; const endL = (effectiveLength - startL) % inputs.floorLength; if (endL > 0.01 && endL < inputs.minLength) return false; return true; }); if (data.isQualified) { let standardSequence = []; const unit = inputs.floorLength / divNum; for(let i=0; i < divNum; i++) { standardSequence.push((divNum - (i % divNum)) * unit); } finalSequence = finalSequence.concat(standardSequence.filter(startL => validStarts.find(v => Math.abs(v - startL) < 0.01))); } else { let group1 = [], group2 = [], priorityGroup, secondaryGroup; data.allStarts.forEach((startL, index) => { if (validStarts.includes(startL)) { if ((index + 1) % 2 !== 0) { group1.push(startL); } else { group2.push(startL); } } }); let fullBoardInGroup1 = group1.some(len => Math.abs(len - inputs.floorLength) < 0.01); if (fullBoardInGroup1) { priorityGroup = group1; secondaryGroup = group2; } else { priorityGroup = group2; secondaryGroup = group1; } priorityGroup.sort((a, b) => b - a); secondaryGroup.sort((a, b) => b - a); finalSequence = finalSequence.concat(priorityGroup.concat(secondaryGroup)); } } }); plannedStartLengths = finalSequence; } let finalSequenceIsValid = true; let problemPair = []; if (plannedStartLengths.length > 1) { for(let k = 1; k < plannedStartLengths.length; k++) { const spacing = Math.abs(plannedStartLengths[k] - plannedStartLengths[k-1]); if (spacing < inputs.minStartLength - 0.01) { finalSequenceIsValid = false; problemPair = [plannedStartLengths[k-1], plannedStartLengths[k]]; break; } } } document.getElementById('diagram-title').innerText = title; const numCuts = plannedStartLengths.filter(len => Math.abs(len - inputs.floorLength) > 0.01).length; let sequenceHtml = plannedStartLengths.map((len, index) => { if(!finalSequenceIsValid && (index === problemPair[1] -1 || index === problemPair[1])) { return `<span class="highlight-error-sequence">${len.toFixed(1)}</span>`; } return `<span>${len.toFixed(1)}</span>`; }).join(''); sequenceContainer.innerHTML = `<p style="margin:0;"><strong>鋪設順序:</strong> ${sequenceHtml}</p>`; if (!finalSequenceIsValid) { const canvas = document.getElementById('flooring-diagram'); const ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = '#d9534f'; ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(`此混合鋪法會造成連續排接縫過近`, canvas.width / 2, canvas.height / 2 - 10); ctx.fillText(`(小於 ${inputs.minStartLength.toFixed(1)}cm)，不建議使用。`, canvas.width / 2, canvas.height / 2 + 15); return; } if (plannedStartLengths.length === 0) { sequenceContainer.innerHTML = ''; const canvas = document.getElementById('flooring-diagram'); const ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = '#d9534f'; ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(`您選擇的組合沒有任何可行的起始長度`, canvas.width / 2, canvas.height / 2); return; } drawDiagram(inputs.roomLength, inputs.roomWidth, effectiveLength, effectiveWidth, inputs.floorLength, inputs.floorWidth, plannedStartLengths, firstRowW, lastRowW, inputs.gapLengthStart, inputs.gapLengthEnd, inputs.gapWidth1, inputs.gapWidth2); }); }
+    </script>
+</body>
+</html>
